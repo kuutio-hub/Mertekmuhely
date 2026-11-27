@@ -81,3 +81,37 @@ progress { display: block; width: 100%; height: .55rem; margin: .25rem 0 1.4rem;
   .worksheet { display: block; border: 0; padding: 0; }
   .print-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+@media screen {
+  :root {
+    --ink: #262446;
+    --muted: #534d73;
+    --page: #f6f2ff;
+    --line: #dcd4ef;
+    --green: #5936a8;
+    --tint: #eee5ff;
+  }
+  body { background: radial-gradient(ellipse at top right, #ffede0, transparent 38rem), var(--page); }
+  .brand span { background: #5936a8; font: 800 1.2rem system-ui, sans-serif; }
+  h1 { font: 800 clamp(2rem, 5vw, 3.15rem)/1.06 system-ui, sans-serif; letter-spacing: -.04em; }
+  .panel { border-radius: 1.6rem; box-shadow: 0 .55rem 1.6rem #3422680d; }
+  .button { border-radius: .8rem; }
+  .button.primary:hover { background: #462786; }
+  .tile { border-radius: .8rem; }
+  .tile:has(input:checked) { border-color: #ac94db; }
+  .question { border-top: .45rem solid #9f83e3; }
+  .question-count { padding: .3rem .75rem; border-radius: 99rem; background: #eee5ff; color: #492a8d; }
+  progress { appearance: none; height: .7rem; margin-top: .75rem; overflow: hidden; border: 0; border-radius: 99rem; background: #eee5ff; }
+  progress::-webkit-progress-bar { background: #eee5ff; }
+  progress::-webkit-progress-value { background: #7850c4; border-radius: 99rem; }
+  progress::-moz-progress-bar { background: #7850c4; border-radius: 99rem; }
+  .prompt { font-size: clamp(1.3rem, 3vw, 1.9rem); letter-spacing: -.02em; }
+  .answer { min-height: 3.65rem; border-radius: .85rem; background: #faf7ff; font-size: 1.08rem; font-weight: 650; }
+  .answer:not(:disabled):hover { background: #eee5ff; border-color: #9f83e3; }
+  .letter { background: #e7dcff; color: #472986; }
+  .answer:nth-child(2) .letter { background: #d9f5ef; color: #175b52; }
+  .answer:nth-child(3) .letter { background: #ffe9ce; color: #763f16; }
+  .answer:nth-child(4) .letter { background: #ffe0eb; color: #77344d; }
+  .answer.right { background: #e7f7eb; }
+  .feedback { background: #f4edff; border-radius: .85rem; }
+}

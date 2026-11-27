@@ -7,6 +7,7 @@ const measure = (value, unit) => fmt(value) + (unit === '°' ? '' : ' ') + unit;
 const neat = value => Number(value.toPrecision(12));
 const integer = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 const pick = list => list[integer(0, list.length - 1)];
+const stepFor = value => 10 ** Math.max(0, Math.floor(Math.log10(value)) - 1);
 
 function shuffled(list) {
   const result = [...list];
@@ -19,8 +20,13 @@ function shuffled(list) {
 
 function numeric(prompt, result, unit, explanation, mistakes) {
   const answer = measure(result, unit);
-  const alternatives = [...mistakes, result * 10, result / 10, result * 100, result / 100];
-  const wrong = [...new Set(alternatives.filter(value => Number.isFinite(value) && value >= 0)
+  const step = stepFor(result);
+  const alternatives = [...mistakes, result * 10, result / 10,
+    result + step, result - step, result + 2 * step, result - 2 * step, result + 3 * step, result - 3 * step];
+  const grid = Number.isInteger(result) ? 1 : 2;
+  const wrong = [...new Set(alternatives
+    .filter(value => value > 0 && value <= 100000 && Math.abs(value * grid - Math.round(value * grid)) < 1e-8)
+    .map(value => Math.round(value * grid) / grid)
     .map(value => measure(value, unit)))].filter(value => value !== answer);
   return {prompt, answer, explanation, choices: shuffled([answer, ...wrong.slice(0, 3)])};
 }
@@ -29,17 +35,19 @@ function unitPair(topic, level) {
   const units = topics[topic][1];
   if (topic === 'bridge') {
     const pairs = units.slice(0, 3).flatMap(a => units.slice(3).map(b => [a, b]));
-    const nearby = pairs.filter(([a, b]) => Math.max(a[1] / b[1], b[1] / a[1]) <= 1000);
-    return shuffled(pick(level === 1 ? nearby : pairs));
+    const limit = level === 1 ? 10 : 1000;
+    return shuffled(pick(pairs.filter(([a, b]) => Math.max(a[1] / b[1], b[1] / a[1]) <= limit)));
   }
   const limit = level === 1 ? 1 : level === 2 ? 2 : units.length - 1;
-  const start = integer(0, units.length - 2);
-  return shuffled([units[start], units[integer(start + 1, Math.min(start + limit, units.length - 1))]]);
+  const pairs = units.flatMap((a, index) => units.slice(index + 1, index + 1 + limit)
+    .filter(b => neat(a[1] / b[1]) <= (level === 1 ? 1000 : 10000))
+    .map(b => [a, b]));
+  return shuffled(pick(pairs));
 }
 
 const families = {
   direct({x, a, b, y, equality, ratio}) {
-    return numeric('Mennyi ' + measure(x, a) + ' ' + b + ' egységben?', y, b, equality, [x, x / ratio, x * Math.sqrt(ratio)]);
+    return numeric('Melyik érték hiányzik? ' + measure(x, a) + ' = … ' + b, y, b, equality, [x, x / ratio, x * Math.sqrt(ratio)]);
   },
   reverse({x, a, b, y, equality, ratio}) {
     return numeric('Melyik értékkel igaz az egyenlőség?  … ' + a + ' = ' + measure(y, b), x, a, equality, [y, y * ratio, y / Math.sqrt(ratio)]);
@@ -50,25 +58,25 @@ const families = {
       explanation: equality, choices: shuffled([b, ...shuffled(others).slice(0, 3).map(unit => unit[0])])};
   },
   compare({x, a, b, y, equality}) {
-    const delta = pick([-.2, -.1, 0, .1, .2]);
-    const other = neat(y * (1 + delta));
+    const delta = pick(y > 1 ? [-1, 0, 1, 2] : [0, 1, 2]) * stepFor(y);
+    const other = neat(y + delta);
     const first = measure(x, a), second = measure(other, b);
     return {prompt: 'Melyik mennyiség nagyobb?  ' + first + ' vagy ' + second + '?',
       answer: delta < 0 ? first : delta > 0 ? second : 'Egyenlők',
       choices: shuffled([first, second, 'Egyenlők']), explanation: equality + ' Ezt hasonlítsd össze a másik értékkel: ' + second + '.'};
   },
   mixed({x, a, b, y, equality}) {
-    const extra = neat(y * pick([.1, .2, .25, .5]));
+    const extra = pick([1, 2, 5]) * stepFor(y);
     const result = neat(y + extra);
-    return numeric('Mennyi együtt ' + measure(x, a) + ' és ' + measure(extra, b) + ' ' + b + ' egységben?', result, b,
+    return numeric('Mennyi a két mennyiség összege? ' + measure(x, a) + ' + ' + measure(extra, b) + ' = … ' + b, result, b,
       equality + ' ' + fmt(y) + ' + ' + fmt(extra) + ' = ' + measure(result, b) + '.', [y, x + extra, y - extra]);
   },
   scenario({topic, units}) {
     const [a, b, opening, subtraction, prompt] = scenarios[topic];
     const factor = units.find(unit => unit[0] === a)[1] / units.find(unit => unit[0] === b)[1];
-    const start = integer(12, 95) / 10;
+    const start = integer(2, 18) / 2;
     const total = neat(start * factor);
-    const used = neat(total * integer(1, 9) / 10);
+    const used = integer(1, 5) * stepFor(total);
     const remaining = neat(total - used);
     return numeric(opening + ': ' + measure(start, a) + '. ' + subtraction + ': ' + measure(used, b) + '. ' + prompt,
       remaining, b, measure(start, a) + ' = ' + measure(total, b) + '. ' + fmt(total) + ' − ' + fmt(used) + ' = ' + measure(remaining, b) + '.',
@@ -82,7 +90,7 @@ const families = {
       equality + ' ' + fmt(y) + ' × ' + count + ' = ' + measure(result, b) + '.', [y, y / count, x * count]);
   },
   difference({x, a, b, y, equality}) {
-    const part = neat(y * pick([.15, .25, .4, .6]));
+    const part = pick(y > 5 ? [1, 2, 5] : [1]) * stepFor(y);
     const result = neat(y - part);
     return numeric('Mennyivel több ' + measure(x, a) + ', mint ' + measure(part, b) + '? A különbséget ' + b + ' egységben add meg.', result, b,
       equality + ' ' + fmt(y) + ' − ' + fmt(part) + ' = ' + measure(result, b) + '.', [y + part, part, y]);
@@ -96,10 +104,15 @@ const byLevel = [
 ];
 
 function question(topic, level, family) {
-  const [[a, source], [b, target]] = unitPair(topic, level);
-  const ratio = neat(source / target);
-  const x = integer(2, 96) / pick(level === 1 ? [1, 1, 10] : [1, 10, 100]);
-  const y = neat(x * ratio);
+  const pair = unitPair(topic, level);
+  if (['compare', 'mixed', 'context', 'difference'].includes(family)) pair.sort((a, b) => b[1] - a[1]);
+  const [[a, source], [b, target]] = pair;
+  const ratio = source / target;
+  const factor = neat(Math.max(source, target) / Math.min(source, target));
+  const larger = factor === 10000 && family === 'context' ? pick([1, 1.5])
+    : factor === 10000 ? integer(2, 8) : integer(2, 12) / (level === 1 || family === 'difference' ? 1 : pick([1, 2]));
+  const smaller = neat(larger * factor);
+  const [x, y] = ratio >= 1 ? [larger, smaller] : [smaller, larger];
   const equality = measure(x, a) + ' = ' + measure(y, b) + '.';
   return {topic, family, ...families[family]({topic, x, a, b, y, ratio, equality, units: topics[topic][1]})};
 }

@@ -6,9 +6,9 @@ const levels = ['Alap', 'Közepes', 'Kihívás'];
 const storageKey = 'mertekmuhely-review-v2';
 const pages = ['gyakorlas', 'visszagyakorlas', 'nyomtatas'];
 const settings = {
-  gyakorlas: {topics: [...topicIds], level: 2},
-  visszagyakorlas: {level: 2},
-  nyomtatas: {topics: [...topicIds], level: 2, count: 12}
+  gyakorlas: {topics: [...topicIds], level: 1},
+  visszagyakorlas: {level: 1},
+  nyomtatas: {topics: [...topicIds], level: 1, count: 12}
 };
 let session;
 let worksheet;
@@ -75,7 +75,7 @@ function practice() {
       + '</div></section>';
   }
   const item = items[index];
-  return '<section class="panel question"><div class="question-top"><span>' + (index + 1) + ' / ' + items.length
+  return '<section class="panel question"><div class="question-top"><span class="question-count">' + (index + 1) + ' / ' + items.length
     + '. kérdés</span><button class="button quiet" data-action="settings">Beállítások</button></div>'
     + '<progress max="' + items.length + '" value="' + (index + Number(chosen >= 0)) + '" aria-label="Haladás"></progress>'
     + '<h1 class="prompt" id="question-title">' + escape(item.prompt) + '</h1>'
