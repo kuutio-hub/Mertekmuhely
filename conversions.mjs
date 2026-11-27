@@ -25,11 +25,48 @@ function numeric(prompt, result, unit, explanation, mistakes) {
     result + step, result - step, result + 2 * step, result - 2 * step, result + 3 * step, result - 3 * step];
   const grid = Number.isInteger(result) ? 1 : 2;
   const wrong = [...new Set(alternatives
-    .filter(value => value > 0 && value <= 100000 && Math.abs(value * grid - Math.round(value * grid)) < 1e-8)
+    .filter(value => value > 0 && value <= (unit === '°' ? 360 : 100000)
+      && Math.abs(value * grid - Math.round(value * grid)) < 1e-8)
     .map(value => Math.round(value * grid) / grid)
     .map(value => measure(value, unit)))].filter(value => value !== answer);
   return {prompt, answer, explanation, choices: shuffled([answer, ...wrong.slice(0, 3)])};
 }
+
+function angleQuestion(family, level) {
+  const value = level === 1 ? integer(1, 71) * 5 : integer(1, 89);
+  if (family === 'angleType') {
+    const angle = level === 1 ? value : pick([value, 90 + value, 180 + value, 360 - value]);
+    const answer = angle < 90 ? 'hegyesszög' : angle === 90 ? 'derékszög'
+      : angle < 180 ? 'tompaszög' : angle === 180 ? 'egyenesszög' : 'homorúszög';
+    const explanation = {
+      hegyesszög: 'A hegyesszög 0°-nál nagyobb és 90°-nál kisebb.',
+      derékszög: 'A derékszög pontosan 90°.',
+      tompaszög: 'A tompaszög 90°-nál nagyobb és 180°-nál kisebb.',
+      egyenesszög: 'Az egyenesszög pontosan 180°.',
+      homorúszög: 'A homorúszög 180°-nál nagyobb és 360°-nál kisebb.'
+    };
+    const wrong = Object.keys(explanation).filter(type => type !== answer);
+    return {prompt: 'Milyen fajta az a szög, amelynek nagysága ' + valueWithDegree(angle) + '?', answer,
+      choices: shuffled([answer, ...shuffled(wrong).slice(0, 3)]), explanation: explanation[answer]};
+  }
+  if (family === 'triangle') {
+    const first = integer(3, 11) * 5;
+    const second = integer(4, 18) * 5;
+    const result = 180 - first - second;
+    return numeric('Egy háromszög két belső szöge ' + valueWithDegree(first) + ' és ' + valueWithDegree(second)
+      + '. Mekkora a harmadik belső szög?', result, '°',
+    'A három belső szög összege 180°. ' + valueWithDegree(180) + ' − ' + valueWithDegree(first)
+      + ' − ' + valueWithDegree(second) + ' = ' + valueWithDegree(result) + '.', [90 - first, 180 - second, first + second]);
+  }
+  const [total, title] = family === 'rightAngle' ? [90, 'derékszöget'] : [180, 'egyenesszöget'];
+  const first = level === 1 ? integer(1, 17) * 5 : integer(1, total - 1);
+  const answer = total - first;
+  return numeric('Két szög együtt ' + title + ' alkot. Az egyik ' + valueWithDegree(first) + '. Mekkora a másik?',
+    answer, '°', 'A két szög összege ' + valueWithDegree(total) + '. ' + valueWithDegree(total) + ' − '
+    + valueWithDegree(first) + ' = ' + valueWithDegree(answer) + '.', [first, total + first, answer + 10]);
+}
+
+const valueWithDegree = value => measure(value, '°');
 
 function unitPair(topic, level) {
   const units = topics[topic][1];
@@ -71,6 +108,13 @@ const families = {
     return numeric('Mennyi a két mennyiség összege? ' + measure(x, a) + ' + ' + measure(extra, b) + ' = … ' + b, result, b,
       equality + ' ' + fmt(y) + ' + ' + fmt(extra) + ' = ' + measure(result, b) + '.', [y, x + extra, y - extra]);
   },
+  missingPart({x, a, b, y, equality}) {
+    const part = pick([2, 3, 5, 8]) * stepFor(y);
+    const total = neat(y + part);
+    return numeric('Melyik mérőszám teszi igazzá az egyenlőséget? '
+      + measure(x, a) + ' + … ' + b + ' = ' + measure(total, b), part, b,
+    equality + ' ' + fmt(total) + ' − ' + fmt(y) + ' = ' + measure(part, b) + '.', [total, y, total - x]);
+  },
   scenario({topic, units}) {
     const [a, b, opening, subtraction, prompt] = scenarios[topic];
     const factor = units.find(unit => unit[0] === a)[1] / units.find(unit => unit[0] === b)[1];
@@ -92,20 +136,26 @@ const families = {
   difference({x, a, b, y, equality}) {
     const part = pick(y > 5 ? [1, 2, 5] : [1]) * stepFor(y);
     const result = neat(y - part);
-    return numeric('Mennyivel több ' + measure(x, a) + ', mint ' + measure(part, b) + '? A különbséget ' + b + ' egységben add meg.', result, b,
+    return numeric('Melyik érték hiányzik? ' + measure(x, a) + ' − ' + measure(part, b) + ' = … ' + b, result, b,
       equality + ' ' + fmt(y) + ' − ' + fmt(part) + ' = ' + measure(result, b) + '.', [y + part, part, y]);
   }
 };
 
 const byLevel = [
   ['direct', 'reverse', 'unit', 'compare'],
-  ['direct', 'reverse', 'unit', 'compare', 'mixed', 'difference'],
-  ['compare', 'mixed', 'difference', 'context', 'scenario']
+  ['direct', 'reverse', 'unit', 'compare', 'mixed', 'difference', 'missingPart'],
+  ['compare', 'missingPart', 'difference', 'context', 'scenario']
+];
+const angleByLevel = [
+  ['angleType', 'angleType', 'rightAngle', 'straightAngle'],
+  ['angleType', 'rightAngle', 'straightAngle', 'triangle'],
+  ['angleType', 'straightAngle', 'triangle']
 ];
 
 function question(topic, level, family) {
+  if (topic === 'angle') return {topic, family, ...angleQuestion(family, level)};
   const pair = unitPair(topic, level);
-  if (['compare', 'mixed', 'context', 'difference'].includes(family)) pair.sort((a, b) => b[1] - a[1]);
+  if (['compare', 'mixed', 'context', 'difference', 'missingPart'].includes(family)) pair.sort((a, b) => b[1] - a[1]);
   const [[a, source], [b, target]] = pair;
   const ratio = source / target;
   const factor = neat(Math.max(source, target) / Math.min(source, target));
@@ -127,7 +177,7 @@ export function makeSet(selected, level, count) {
     const topic = topicQueue.pop();
     let queue = familyQueues.get(topic);
     if (!queue?.length) {
-      queue = shuffled(byLevel[level - 1]);
+      queue = shuffled((topic === 'angle' ? angleByLevel : byLevel)[level - 1]);
       familyQueues.set(topic, queue);
     }
     const family = queue.pop();
