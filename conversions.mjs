@@ -88,6 +88,121 @@ function angleQuestion(family, level) {
 
 const valueWithDegree = value => measure(value, '°');
 
+// Intermediate units keep the arithmetic manageable while requiring two conversions.
+const proUnits = {
+  length: ['m', 'dm', 'cm'],
+  mass: ['kg', 'dkg', 'g'],
+  time: ['óra', 'perc', 'másodperc'],
+  area: ['m²', 'dm²', 'cm²'],
+  volume: ['dm³', 'cm³', 'mm³'],
+  capacity: ['l', 'dl', 'ml'],
+  bridge: ['dm³', 'dl', 'cm³']
+};
+
+function proAnswer(prompt, result, unit, steps, mistakes) {
+  const display = value => unit ? measure(neat(value), unit) : fmt(neat(value));
+  const answer = display(result);
+  const wrong = [...new Set(mistakes.filter(value => value > 0).map(display))]
+    .filter(value => value !== answer);
+  const choices = wrong.slice(0, 3);
+  for (const candidate of closeNumeric(prompt, result, unit, steps).choices.map(choice => choice.trim())) {
+    if (choices.length === 3) break;
+    if (candidate !== answer && !choices.includes(candidate)) choices.push(candidate);
+  }
+  return {prompt, answer, explanation: steps, choices: shuffled([answer, ...choices])};
+}
+
+function proAngle(family) {
+  if (family === 'angleExterior') {
+    const gap = integer(2, 19) * 2;
+    const small = integer(24, 52);
+    const large = small + gap;
+    const exterior = small + large;
+    return proAnswer(
+      'Egy háromszög külső szöge ' + measure(exterior, '°') + '. A két nem mellette fekvő belső szög közül az egyik '
+      + measure(gap, '°') + '-kal nagyobb a másiknál. Mekkora a nagyobbik a két szög közül?',
+      large, '°',
+      'A két keresett szög összege a külső szög. A különbséget levonva két egyforma részt kapunk: ('
+      + exterior + ' − ' + gap + ') : 2 = ' + small + '. A nagyobbik ' + small + ' + ' + gap + ' = ' + measure(large, '°') + '.',
+      [small, exterior / 2, exterior / 2 + gap]);
+  }
+  const count = pick([2, 3, 4]);
+  const small = integer(12, 24);
+  const gap = integer(6, 25);
+  const large = small * count;
+  const middle = small + gap;
+  const total = small + large + middle;
+  return proAnswer(
+    'Egy szöget három részre osztunk. Két rész közül a nagyobb a kisebb ' + count
+    + '-szorosa. A harmadik rész ' + measure(gap, '°') + '-kal nagyobb a kisebbiknél. Az egész szög '
+    + measure(total, '°') + '. Mekkora az a rész, amelyik a kisebbik ' + count + '-szorosa?',
+    large, '°',
+    'A különbséget elvéve ' + (count + 2) + ' egyforma rész marad: (' + total + ' − ' + gap + ') : '
+    + (count + 2) + ' = ' + small + '. A keresett rész ' + count + ' × ' + small + ' = ' + measure(large, '°') + '.',
+    [small, middle, total * count / (count + 2), (total - gap) * count / (count + 1)]);
+}
+
+function proQuestion(topic, family) {
+  if (topic === 'angle') return proAngle(family);
+  const [large, middle, small] = proUnits[topic];
+  const factor = unit => topics[topic][1].find(([name]) => name === unit)[1];
+  const convert = (value, from, to) => neat(value * factor(from) / factor(to));
+  const amount = integer(2, 9) * (topic === 'time' ? 3 : 1);
+  const count = integer(2, 6);
+  const [numerator, denominator] = pick([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5]]);
+  const fraction = numerator + '/' + denominator;
+  const used = amount * numerator;
+  const remainder = amount * denominator;
+  const fixed = integer(2, 8);
+
+  if (family === 'recover') {
+    const perPortion = fixed / 2 * (topic === 'time' ? 3 : 1);
+    const shownPortion = convert(perPortion, middle, small);
+    const spent = perPortion * count;
+    const result = convert(remainder + spent, middle, large);
+    return proAnswer(
+      'Egy mennyiségből először ' + count + ' egyforma, egyenként ' + measure(shownPortion, small)
+      + ' nagyságú részt veszünk el. Ezután a maradék ' + fraction + ' részét használjuk fel, ami '
+      + measure(used, middle) + '. Mekkora volt az eredeti mennyiség ' + large + ' egységben?',
+      result, large,
+      'Az első lépés utáni maradék ' + fmt(used) + ' : ' + numerator + ' × ' + denominator + ' = '
+      + measure(remainder, middle) + '. Ehhez visszaadjuk az első ' + count + ' részt: '
+      + measure(remainder, middle) + ' + ' + measure(spent, middle) + ' = ' + measure(result, large) + '.',
+      [convert(remainder + perPortion, middle, large), convert(remainder - spent, middle, large),
+        convert(remainder, middle, large), convert(used + spent, middle, large)]);
+  }
+
+  const middlePerLarge = convert(1, large, middle);
+  if (family === 'remaining') {
+    const start = convert(remainder, middle, large) + fixed / 2;
+    const spent = convert(fixed / 2, large, middle);
+    const result = convert(remainder - used, middle, small);
+    return proAnswer(
+      'Kezdetben ' + measure(start, large) + ' van. Először elveszünk belőle ' + measure(spent, middle)
+      + '-t, majd az így megmaradt mennyiség ' + fraction + ' részét is felhasználjuk. Mennyi marad '
+      + small + ' egységben?', result, small,
+      'Az induló mennyiség ' + measure(convert(start, large, middle), middle) + '. Az első elvétel után '
+      + measure(remainder, middle) + ' marad. Ebből ' + measure(used, middle) + '-t használunk fel, így végül '
+      + measure(remainder - used, middle) + ' = ' + measure(result, small) + '.',
+      [convert(used, middle, small), convert(remainder, middle, small),
+        convert((remainder + spent) * (1 - numerator / denominator), middle, small)]);
+  }
+
+  const portion = amount * 3 + 1;
+  const leftover = integer(1, portion - 1);
+  const portions = count + integer(2, 8);
+  const available = portions * portion + leftover;
+  const removed = topic === 'time' ? 3 - available % 3 + 3 * integer(1, 2) : integer(2, 9);
+  const start = neat((available + removed) / middlePerLarge);
+  return proAnswer(
+    'A rendelkezésre álló ' + measure(start, large) + ' mennyiségből félreteszünk ' + measure(convert(removed, middle, small), small)
+    + '-t. A többit ' + measure(portion, middle) + ' nagyságú adagokra osztjuk. Legfeljebb hány teljes adag lesz?',
+    portions, '',
+    'Átváltás és levonás után ' + measure(available, middle) + ' marad. Ebből ' + portions + ' × '
+    + measure(portion, middle) + ' osztható ki, és ' + measure(leftover, middle) + ' marad. Ez már kevés egy újabb adaghoz.',
+    [portions + 1, portions - 1, Math.floor((available + removed) / portion), portions + 2]);
+}
+
 function unitPair(topic, level) {
   const units = topics[topic][1];
   if (topic === 'bridge') {
@@ -189,15 +304,18 @@ const families = {
 const byLevel = [
   ['direct', 'reverse', 'unit', 'compare'],
   ['direct', 'reverse', 'unit', 'compare', 'mixed', 'difference', 'missingPart'],
-  ['compare', 'missingPart', 'missingUnit', 'difference', 'context', 'scenario']
+  ['compare', 'missingPart', 'missingUnit', 'difference', 'context', 'scenario'],
+  ['recover', 'remaining', 'completePortions']
 ];
 const angleByLevel = [
   ['angleType', 'angleType', 'rightAngle', 'straightAngle'],
   ['angleType', 'rightAngle', 'straightAngle', 'triangle'],
-  ['angleType', 'straightAngle', 'triangle']
+  ['angleType', 'straightAngle', 'triangle'],
+  ['angleExterior', 'angleParts']
 ];
 
 function question(topic, level, family) {
+  if (level === 4) return {topic, family, ...proQuestion(topic, family)};
   if (topic === 'angle') return {topic, family, ...angleQuestion(family, level)};
   const pair = unitPair(topic, level);
   if (['compare', 'mixed', 'context', 'difference', 'missingPart'].includes(family)) pair.sort((a, b) => b[1] - a[1]);

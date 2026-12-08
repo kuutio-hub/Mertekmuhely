@@ -2,7 +2,7 @@ import {makeSet, topics} from './conversions.mjs';
 
 const main = document.querySelector('#main');
 const topicIds = Object.keys(topics);
-const levels = ['Alap', 'Közepes', 'Kihívás'];
+const levels = ['Alap', 'Közepes', 'Kihívás', 'Profi'];
 const storageKey = 'mertekmuhely-review-v2';
 const pages = ['gyakorlas', 'visszagyakorlas', 'nyomtatas'];
 const settings = {
