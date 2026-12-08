@@ -205,6 +205,13 @@ main.addEventListener('click', event => {
   }
 });
 
+document.querySelector('.brand').addEventListener('click', event => {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  history.replaceState(history.state, '', event.currentTarget.hash);
+  window.location.reload();
+});
+
 window.addEventListener('hashchange', () => {
   render(true);
   window.scrollTo(0, 0);
