@@ -2,7 +2,7 @@ import {makeSet, topics} from './conversions.mjs';
 
 const main = document.querySelector('#main');
 const topicIds = Object.keys(topics);
-const levels = ['Alap', 'Közepes', 'Kihívás', 'Profi'];
+const levels = ['Alap', 'Haladó', 'Nehéz', 'Profi'];
 const storageKey = 'mertekmuhely-review-v2';
 const pages = ['gyakorlas', 'visszagyakorlas', 'nyomtatas'];
 const settings = {
@@ -81,7 +81,9 @@ function practice() {
     + '<h1 class="prompt" id="question-title">' + escape(item.prompt) + '</h1>'
     + '<div class="answers" role="group" aria-labelledby="question-title">' + item.choices.map((choice, i) => {
       const status = chosen < 0 ? '' : choice === item.answer ? ' right' : i === chosen ? ' wrong' : '';
-      const marker = status === ' right' ? '<span class="badge">Helyes válasz</span>' : status === ' wrong' ? '<span class="badge">A válaszod</span>' : '';
+      const marker = status === ' right' ? '<span class="badge">'
+        + (item.family === 'exclude' ? 'A keresett hibás válasz' : 'Helyes válasz') + '</span>'
+        : status === ' wrong' ? '<span class="badge">A válaszod</span>' : '';
       return '<button class="answer' + status + '" data-answer="' + i + '"' + (chosen >= 0 ? ' disabled' : '') + '>'
         + '<span class="letter">' + 'ABCD'[i] + '</span><span>' + escape(choice) + '</span>' + marker + '</button>';
     }).join('') + '</div>'
@@ -96,7 +98,7 @@ function preview() {
     + '<button class="button" data-action="regenerate">Új feladatsor</button>'
     + '<button class="button" data-action="settings">Beállítások</button></div></header>'
     + '<article class="panel worksheet"><h2>Mértékegység-átváltások</h2><p class="print-info">Név: ___________________________  Dátum: ______________</p>'
-    + '<p>Jelöld meg minden feladatnál az egyetlen helyes választ.</p><ol>'
+    + '<p>Feladatonként egy választ jelölj meg. A kérdés mutatja, hogy a helyes vagy a hibás választ keresed.</p><ol>'
     + worksheet.map(item => '<li><strong>' + escape(item.prompt) + '</strong><div class="print-options">'
       + item.choices.map((choice, i) => '<span>□ ' + 'ABCD'[i] + ') ' + escape(choice) + '</span>').join('') + '</div></li>').join('')
     + '</ol></article>';

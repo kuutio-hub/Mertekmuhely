@@ -1,4 +1,4 @@
-import {topics, contexts, scenarios} from './conversion-data.mjs';
+import {topics, scenarios, proStories} from './conversion-data.mjs';
 export {topics};
 
 const format = new Intl.NumberFormat('hu-HU', {maximumSignificantDigits: 12});
@@ -52,38 +52,21 @@ function closeNumeric(prompt, result, unit, explanation, _mistakes, maximum = In
 }
 
 function angleQuestion(family, level) {
-  const numericOptions = level === 3 ? closeNumeric : numeric;
-  const value = level === 1 ? integer(1, 71) * 5 : integer(1, 89);
-  if (family === 'angleType') {
-    const angle = level === 1 ? value : pick([value, 90 + value, 180 + value, 360 - value]);
-    const answer = angle < 90 ? 'hegyesszög' : angle === 90 ? 'derékszög'
-      : angle < 180 ? 'tompaszög' : angle === 180 ? 'egyenesszög' : 'homorúszög';
-    const explanation = {
-      hegyesszög: 'A hegyesszög 0°-nál nagyobb és 90°-nál kisebb.',
-      derékszög: 'A derékszög pontosan 90°.',
-      tompaszög: 'A tompaszög 90°-nál nagyobb és 180°-nál kisebb.',
-      egyenesszög: 'Az egyenesszög pontosan 180°.',
-      homorúszög: 'A homorúszög 180°-nál nagyobb és 360°-nál kisebb.'
-    };
-    const wrong = Object.keys(explanation).filter(type => type !== answer);
-    return {prompt: 'Milyen fajta az a szög, amelynek nagysága ' + valueWithDegree(angle) + '?', answer,
-      choices: shuffled([answer, ...shuffled(wrong).slice(0, 3)]), explanation: explanation[answer]};
-  }
   if (family === 'triangle') {
     const first = integer(3, 11) * 5;
     const second = integer(4, 18) * 5;
     const result = 180 - first - second;
-    return numericOptions('Egy háromszög két belső szöge ' + valueWithDegree(first) + ' és ' + valueWithDegree(second)
+    return numeric('Egy háromszög két belső szöge ' + valueWithDegree(first) + ' és ' + valueWithDegree(second)
       + '. Mekkora a harmadik belső szög?', result, '°',
     'A három belső szög összege 180°. ' + valueWithDegree(180) + ' − ' + valueWithDegree(first)
-      + ' − ' + valueWithDegree(second) + ' = ' + valueWithDegree(result) + '.', [90 - first, 180 - second, first + second], 179);
+      + ' − ' + valueWithDegree(second) + ' = ' + valueWithDegree(result) + '.', [90 - first, 180 - second, first + second]);
   }
   const [total, title] = family === 'rightAngle' ? [90, 'derékszöget'] : [180, 'egyenesszöget'];
   const first = level === 1 ? integer(1, 17) * 5 : integer(1, total - 1);
   const answer = total - first;
-  return numericOptions('Két szög együtt ' + title + ' alkot. Az egyik ' + valueWithDegree(first) + '. Mekkora a másik?',
+  return numeric('Két szög együtt ' + title + ' alkot. Az egyik ' + valueWithDegree(first) + '. Mekkora a másik?',
     answer, '°', 'A két szög összege ' + valueWithDegree(total) + '. ' + valueWithDegree(total) + ' − '
-    + valueWithDegree(first) + ' = ' + valueWithDegree(answer) + '.', [first, total + first, answer + 10], total - 1);
+    + valueWithDegree(first) + ' = ' + valueWithDegree(answer) + '.', [first, total + first, answer + 10]);
 }
 
 const valueWithDegree = value => measure(value, '°');
@@ -98,6 +81,22 @@ const proUnits = {
   capacity: ['l', 'dl', 'ml'],
   bridge: ['dm³', 'dl', 'cm³']
 };
+
+const answerUnits = {
+  m: 'méterben', cm: 'centiméterben', kg: 'kilogrammban', g: 'grammban',
+  óra: 'órában', másodperc: 'másodpercben', 'm²': 'négyzetméterben', 'cm²': 'négyzetcentiméterben',
+  'dm³': 'köbdeciméterben', 'cm³': 'köbcentiméterben', 'mm³': 'köbmilliméterben', l: 'literben', ml: 'milliliterben'
+};
+
+function storyText(templates, values) {
+  return templates.join(' ').replace(/\{(\w+)\}/g, (_, key) => values[key]);
+}
+
+function conversionFor(topic) {
+  const units = topics[topic][1];
+  const factor = unit => units.find(([name]) => name === unit)[1];
+  return (value, from, to) => neat(value * factor(from) / factor(to));
+}
 
 function proAnswer(prompt, result, unit, steps, mistakes) {
   const display = value => unit ? measure(neat(value), unit) : fmt(neat(value));
@@ -119,7 +118,8 @@ function proAngle(family) {
     const large = small + gap;
     const exterior = small + large;
     return proAnswer(
-      'Egy háromszög külső szöge ' + measure(exterior, '°') + '. A két nem mellette fekvő belső szög közül az egyik '
+      'A technikaórán háromszög alakú zászlót terveznek. Az egyik oldalt meghosszabbítva '
+      + measure(exterior, '°') + '-os külső szöget mérnek. A két nem mellette fekvő belső szög közül az egyik '
       + measure(gap, '°') + '-kal nagyobb a másiknál. Mekkora a nagyobbik a két szög közül?',
       large, '°',
       'A két keresett szög összege a külső szög. A különbséget levonva két egyforma részt kapunk: ('
@@ -133,37 +133,135 @@ function proAngle(family) {
   const middle = small + gap;
   const total = small + large + middle;
   return proAnswer(
-    'Egy szöget három részre osztunk. Két rész közül a nagyobb a kisebb ' + count
-    + '-szorosa. A harmadik rész ' + measure(gap, '°') + '-kal nagyobb a kisebbiknél. Az egész szög '
-    + measure(total, '°') + '. Mekkora az a rész, amelyik a kisebbik ' + count + '-szorosa?',
+    'Egy papírlegyező nyílását három színes sávra osztjuk. Az egyik sáv szöge egy másik sáv szögének a ' + count
+    + '-szorosa. A harmadik sáv szöge ' + measure(gap, '°') + '-kal nagyobb a kisebbiknél. A legyező nyílásszöge '
+    + measure(total, '°') + '. Mekkora annak a sávnak a szöge, amelyik a kisebbik ' + count + '-szorosa?',
     large, '°',
     'A különbséget elvéve ' + (count + 2) + ' egyforma rész marad: (' + total + ' − ' + gap + ') : '
     + (count + 2) + ' = ' + small + '. A keresett rész ' + count + ' × ' + small + ' = ' + measure(large, '°') + '.',
     [small, middle, total * count / (count + 2), (total - gap) * count / (count + 1)]);
 }
 
-function proQuestion(topic, family) {
-  if (topic === 'angle') return proAngle(family);
+function challengeAngle(family) {
+  const top = integer(20, 75) * 2;
+  const base = (180 - top) / 2;
+  if (family === 'flagExterior') {
+    const exterior = 180 - base;
+    return proAnswer(
+      'A technikaórán egyenlő szárú háromszög alakú zászlót vágnak ki. A két egyenlő oldal közötti szög '
+      + measure(top, '°') + '. Mekkora az alap egyik végpontjánál a belső szög melletti külső szög?',
+      exterior, '°', 'A két alapon fekvő belső szög egyenlő. Egyikük (180° − '
+      + measure(top, '°') + ') : 2 = ' + measure(base, '°') + '. A mellette fekvő külső szög 180° − '
+      + measure(base, '°') + ' = ' + measure(exterior, '°') + '.',
+      [base, 180 - top, 180 - top / 2, exterior - 5]);
+  }
+  const opening = pick([120, 150, 180]);
+  const small = integer(18, 35);
+  const middle = opening - 2 * small;
+  const piece = middle / 2;
+  return proAnswer(
+    'Egy papírlegyezőt szétnyitnak. A két széle ' + measure(opening, '°') + '-ot zár be. A két szélső színes sáv szöge egyenként '
+    + measure(small, '°') + '. A középen maradó részt két egyforma sávra osztják. Mekkora az egyik középső sáv szöge?',
+    piece, '°', 'A szélső sávok együtt ' + measure(2 * small, '°') + '-ot foglalnak el. A két középső sávra '
+    + measure(middle, '°') + ' jut, ennek fele ' + measure(piece, '°') + '.',
+    [(opening - small) / 2, middle, opening / 2, opening / 2 - 2 * small]);
+}
+
+function intermediateQuestion(topic, family) {
   const [large, middle, small] = proUnits[topic];
-  const factor = unit => topics[topic][1].find(([name]) => name === unit)[1];
-  const convert = (value, from, to) => neat(value * factor(from) / factor(to));
+  const convert = conversionFor(topic);
+  if (family === 'balancedEquation') {
+    const wholeLarge = integer(2, 6);
+    const middleCount = integer(2, Math.floor(convert(wholeLarge, large, middle) / 2));
+    const smallPerMiddle = convert(1, middle, small);
+    const smallCount = integer(1, smallPerMiddle - 1);
+    const wholeSmall = convert(wholeLarge, large, small);
+    const middleInSmall = convert(middleCount, middle, small);
+    const value = wholeSmall - middleInSmall - smallCount;
+    return proAnswer(
+      'Melyik érték hiányzik? ' + measure(wholeLarge, large) + ' − … ' + small + ' = '
+      + measure(middleCount, middle) + ' + ' + measure(smallCount, small),
+      value, small,
+      'A jobb oldal ' + measure(middleInSmall, small) + ' + ' + measure(smallCount, small) + ' = '
+      + measure(middleInSmall + smallCount, small) + '. A hiányzó érték '
+      + measure(wholeSmall, small) + ' − ' + measure(middleInSmall + smallCount, small) + ' = ' + measure(value, small) + '.',
+      // Keep the remaining small-unit term in every option, so its ending alone cannot decide.
+      [value - smallPerMiddle, value + smallPerMiddle, wholeSmall - smallCount]);
+  }
+  const story = pick(proStories[topic]);
+  const count = integer(2, 7);
+  const perPortion = integer(2, 6) * (topic === 'time' ? 3 : 1);
+  const remaining = integer(2, 12) * (topic === 'time' ? 3 : 1);
+  const used = perPortion * count;
+  const whole = used + remaining;
+  const areaStock = topic === 'area' ? 'A maradék anyag még {remaining} felületre elég.' : 'Ezután még {remaining} marad.';
+  return proAnswer(
+    storyText([story.first, areaStock, story.original + ' ' + answerUnits[large] + '?'],
+      {count, each: measure(convert(perPortion, middle, small), small), remaining: measure(remaining, middle)}),
+    convert(whole, middle, large), large,
+    'Egy rész ' + measure(perPortion, middle) + ', a ' + count + ' rész együtt ' + measure(used, middle)
+      + '. A maradékot hozzáadva ' + measure(whole, middle) + ' = ' + measure(convert(whole, middle, large), large) + '.',
+    [whole - perPortion, whole + perPortion, used, perPortion + remaining].map(value => convert(value, middle, large)));
+}
+
+function angleToRight() {
+  const start = integer(20, 55);
+  const turn = integer(10, 30);
+  const gap = 90 - start - turn;
+  return proAnswer(
+    'Egy makett ajtaja ' + measure(start, '°') + '-ra van nyitva. Még '
+    + measure(turn, '°') + '-kal kijjebb nyitjuk. Hány fok hiányzik a derékszögig?',
+    gap, '°', 'Az ajtó szöge ' + start + '° + ' + turn + '° = '
+    + measure(start + turn, '°') + '. A derékszögig ' + measure(gap, '°') + ' hiányzik.',
+    [90 - start, 90 - turn, start + turn, gap + 5]);
+}
+
+function multiStepQuestion(topic, level, family) {
+  if (topic === 'angle') return level === 3 ? challengeAngle(family) : proAngle(family);
+  const [large, middle, small] = proUnits[topic];
+  const story = pick(proStories[topic]);
+  const convert = conversionFor(topic);
   const amount = integer(2, 9) * (topic === 'time' ? 3 : 1);
   const count = integer(2, 6);
-  const [numerator, denominator] = pick([[2, 3], [3, 4], [2, 5], [3, 5], [4, 5]]);
+  const [numerator, denominator] = pick(level === 3
+    ? [[1, 2], [1, 3], [1, 4]]
+    : [[2, 3], [3, 4], [2, 5], [3, 5], [4, 5]]);
   const fraction = numerator + '/' + denominator;
   const used = amount * numerator;
   const remainder = amount * denominator;
   const fixed = integer(2, 8);
+
+  if (family === 'minimumStock') {
+    const each = fixed * (topic === 'time' ? 3 : 1);
+    const perFinal = (denominator - numerator) * pick([3, 5, 6, 8]) * (topic === 'time' ? 3 : 1);
+    const finalCount = integer(3, 8);
+    const finalNeed = finalCount * perFinal;
+    const afterFirst = finalNeed / (denominator - numerator) * denominator;
+    const original = afterFirst + count * each;
+    const inLarge = value => convert(value, middle, large);
+    const finalUse = story.portions.split('. ')[0] + '.';
+    return proAnswer(
+      storyText([story.first, story.second, finalUse, 'A végén még {finalCount} ilyenre kell elégnek lennie a maradéknak.',
+        'Legalább mennyi kellett eredetileg ' + answerUnits[large] + '?'],
+      {count, each: measure(convert(each, middle, small), small), fraction, portion: measure(perFinal, middle), finalCount}),
+    inLarge(original), large,
+    'A végén legalább ' + finalCount + ' × ' + measure(perFinal, middle) + ' = ' + measure(finalNeed, middle)
+      + ' kell. Ez az első felhasználás utáni készlet ' + (denominator - numerator) + '/' + denominator
+      + ' része, így akkor legalább ' + measure(afterFirst, middle) + ' kellett legyen. Az elsőként felhasznált '
+      + measure(count * each, middle) + ' visszaadásával az eredeti mennyiség legalább ' + measure(inLarge(original), large) + '.',
+    [original - each, original + each, finalNeed + count * each, afterFirst].map(inLarge));
+  }
 
   if (family === 'recover') {
     const perPortion = fixed / 2 * (topic === 'time' ? 3 : 1);
     const shownPortion = convert(perPortion, middle, small);
     const spent = perPortion * count;
     const result = convert(remainder + spent, middle, large);
+    const observed = topic === 'area' ? 'A második munkához {used} felületre elegendő anyag fogy.'
+      : topic === 'time' ? 'Ezzel {used} telik el.' : 'Erre összesen {used} fogy.';
     return proAnswer(
-      'Egy mennyiségből először ' + count + ' egyforma, egyenként ' + measure(shownPortion, small)
-      + ' nagyságú részt veszünk el. Ezután a maradék ' + fraction + ' részét használjuk fel, ami '
-      + measure(used, middle) + '. Mekkora volt az eredeti mennyiség ' + large + ' egységben?',
+      storyText([story.first, story.second, observed, story.original + ' ' + answerUnits[large] + '?'],
+        {count, each: measure(shownPortion, small), fraction, used: measure(used, middle)}),
       result, large,
       'Az első lépés utáni maradék ' + fmt(used) + ' : ' + numerator + ' × ' + denominator + ' = '
       + measure(remainder, middle) + '. Ehhez visszaadjuk az első ' + count + ' részt: '
@@ -172,15 +270,13 @@ function proQuestion(topic, family) {
         convert(remainder, middle, large), convert(used + spent, middle, large)]);
   }
 
-  const middlePerLarge = convert(1, large, middle);
   if (family === 'remaining') {
-    const start = convert(remainder, middle, large) + fixed / 2;
-    const spent = convert(fixed / 2, large, middle);
+    const spent = fixed * pick([2, 4, 8]) * (topic === 'time' ? 3 : 1);
+    const start = convert(remainder + spent, middle, large);
     const result = convert(remainder - used, middle, small);
     return proAnswer(
-      'Kezdetben ' + measure(start, large) + ' van. Először elveszünk belőle ' + measure(spent, middle)
-      + '-t, majd az így megmaradt mennyiség ' + fraction + ' részét is felhasználjuk. Mennyi marad '
-      + small + ' egységben?', result, small,
+      storyText([story.stock, story.single, story.second, story.remaining + ' ' + answerUnits[small] + '?'],
+        {start: measure(start, large), taken: measure(spent, middle), fraction}), result, small,
       'Az induló mennyiség ' + measure(convert(start, large, middle), middle) + '. Az első elvétel után '
       + measure(remainder, middle) + ' marad. Ebből ' + measure(used, middle) + '-t használunk fel, így végül '
       + measure(remainder - used, middle) + ' = ' + measure(result, small) + '.',
@@ -188,19 +284,25 @@ function proQuestion(topic, family) {
         convert((remainder + spent) * (1 - numerator / denominator), middle, small)]);
   }
 
-  const portion = amount * 3 + 1;
-  const leftover = integer(1, portion - 1);
-  const portions = count + integer(2, 8);
-  const available = portions * portion + leftover;
-  const removed = topic === 'time' ? 3 - available % 3 + 3 * integer(1, 2) : integer(2, 9);
-  const start = neat((available + removed) / middlePerLarge);
+  const portion = topic === 'time' ? integer(5, 22) : amount * 3 + 1;
+  const afterFirst = (count + integer(level === 4 ? 4 : 2, 8)) * portion + integer(1, portion - 1);
+  const available = level === 4 ? neat(afterFirst * (denominator - numerator) / denominator) : afterFirst;
+  const portions = Math.floor(available / portion);
+  const leftover = neat(available - portions * portion);
+  const removed = topic === 'time' ? 3 - afterFirst % 3 + 3 * integer(1, 2) : integer(2, 9);
+  const start = convert(afterFirst + removed, middle, large);
+  const stages = level === 4 ? [story.stock, story.single, story.second, story.portions] : [story.stock, story.single, story.portions];
+  const explanation = level === 4
+    ? 'Az első felhasználás után ' + measure(afterFirst, middle) + ' marad. Ennek ' + fraction
+      + ' részét még felhasználják, így ' + measure(available, middle) + ' osztható szét. '
+    : 'Átváltás és levonás után ' + measure(available, middle) + ' marad. ';
   return proAnswer(
-    'A rendelkezésre álló ' + measure(start, large) + ' mennyiségből félreteszünk ' + measure(convert(removed, middle, small), small)
-    + '-t. A többit ' + measure(portion, middle) + ' nagyságú adagokra osztjuk. Legfeljebb hány teljes adag lesz?',
+    storyText(stages, {start: measure(start, large), taken: measure(convert(removed, middle, small), small),
+      fraction, portion: measure(portion, middle)}),
     portions, '',
-    'Átváltás és levonás után ' + measure(available, middle) + ' marad. Ebből ' + portions + ' × '
-    + measure(portion, middle) + ' osztható ki, és ' + measure(leftover, middle) + ' marad. Ez már kevés egy újabb adaghoz.',
-    [portions + 1, portions - 1, Math.floor((available + removed) / portion), portions + 2]);
+    explanation + 'Ebből ' + portions + ' × ' + measure(portion, middle) + ' osztható ki. '
+      + (leftover ? measure(leftover, middle) + ' marad, ez már kevés egy újabb adaghoz.' : 'Ennél a felosztásnál nincs maradék.'),
+    [portions + 1, Math.floor(afterFirst / portion), portions - 1, Math.floor((available + removed) / portion), portions + 2]);
 }
 
 function unitPair(topic, level) {
@@ -218,16 +320,16 @@ function unitPair(topic, level) {
 }
 
 const families = {
-  direct({x, a, b, y, equality, ratio}) {
-    return numeric('Melyik érték hiányzik? ' + measure(x, a) + ' = … ' + b, y, b, equality, [x, x / ratio, x * Math.sqrt(ratio)]);
-  },
-  reverse({x, a, b, y, equality, ratio}) {
-    return numeric('Melyik értékkel igaz az egyenlőség?  … ' + a + ' = ' + measure(y, b), x, a, equality, [y, y * ratio, y / Math.sqrt(ratio)]);
-  },
-  unit({x, a, b, y, equality, units}) {
-    const others = units.filter(unit => unit[0] !== b && unit[1] !== units.find(unit => unit[0] === b)[1]);
-    return {prompt: measure(x, a) + ' = ' + fmt(y) + ' …  Melyik egység hiányzik?', answer: b,
-      explanation: equality, choices: shuffled([b, ...shuffled(others).slice(0, 3).map(unit => unit[0])])};
+  basicTarget({topic, x, a, b, y, equality}) {
+    const step = stepFor(y);
+    const needed = integer(2, 8) * step;
+    const target = neat(y + needed);
+    const stock = storyText([pick(proStories[topic]).stock], {start: measure(x, a)});
+    const targetText = topic === 'area' ? 'A munkához összesen ' + measure(target, b) + ' felületre kell anyag.'
+      : 'Az a cél, hogy összesen ' + measure(target, b) + ' álljon rendelkezésre.';
+    return proAnswer(stock + ' ' + targetText + ' Mennyi hiányzik ' + b + ' egységben?', needed, b,
+    equality + ' ' + measure(target, b) + ' − ' + measure(y, b) + ' = ' + measure(needed, b) + '.',
+    [needed - step, needed + step, needed + 2 * step]);
   },
   missingUnit({x, a, b, y, equality, units}) {
     const extra = pick([2, 3, 5, 7]) * stepFor(y);
@@ -255,25 +357,10 @@ const families = {
   mixed({x, a, b, y, equality}) {
     const extra = pick([1, 2, 5]) * stepFor(y);
     const result = neat(y + extra);
-    return numeric('Mennyi a két mennyiség összege? ' + measure(x, a) + ' + ' + measure(extra, b) + ' = … ' + b, result, b,
-      equality + ' ' + fmt(y) + ' + ' + fmt(extra) + ' = ' + measure(result, b) + '.', [y, x + extra, y - extra]);
-  },
-  missingPart({x, a, b, y, equality, level}) {
-    const step = stepFor(y);
-    const leading = pick([2, 3, 5, 8]);
-    const tens = integer(1, 9);
-    const ones = pick([1, 2, 3, 4, 5, 6, 7, 8, 9].filter(digit => digit !== tens));
-    const part = level === 3 ? neat((100 * leading + 10 * tens + ones) * step / 100) : leading * step;
-    const total = neat(y + part);
-    const prompt = 'Melyik mérőszám teszi igazzá az egyenlőséget? '
-      + measure(x, a) + ' + … ' + b + ' = ' + measure(total, b);
-    const answer = measure(part, b);
-    const explanation = equality + ' ' + fmt(total) + ' − ' + fmt(y) + ' = ' + answer + '.';
-    if (level !== 3) return numeric(prompt, part, b, explanation, [total, y, total - x]);
-    // Keep the leading digit and vary the lower places through omissions or a transposition.
-    const mistakes = [ones, 10 * tens, 10 * ones + tens];
-    const choices = mistakes.map(suffix => measure(neat((100 * leading + suffix) * step / 100), b));
-    return {prompt, answer, explanation, choices: shuffled([answer, ...choices])};
+    const step = y > 10 && y % 10 === 0 ? Math.max(10, stepFor(y)) : stepFor(y);
+    return proAnswer('Mennyi a két mennyiség összege? ' + measure(x, a) + ' + ' + measure(extra, b) + ' = … ' + b, result, b,
+      equality + ' ' + fmt(y) + ' + ' + fmt(extra) + ' = ' + measure(result, b) + '.',
+      [result - step, result + step, result + 2 * step]);
   },
   scenario({topic, units, numeric}) {
     const [a, b, opening, subtraction, prompt] = scenarios[topic];
@@ -285,50 +372,65 @@ const families = {
     return numeric(opening + ': ' + measure(start, a) + '. ' + subtraction + ': ' + measure(used, b) + '. ' + prompt,
       remaining, b, measure(start, a) + ' = ' + measure(total, b) + '. ' + fmt(total) + ' − ' + fmt(used) + ' = ' + measure(remaining, b) + '.',
       [used, total, total + used]);
-  },
-  context({topic, x, a, b, y, equality, numeric}) {
-    const count = integer(2, 6);
-    const result = neat(y * count);
-    const context = pick(contexts[topic]);
-    return numeric('Adott ' + context + ': ' + measure(x, a) + '. Ennek ' + count + '-szorosát keresed. Mennyi ez ' + b + ' egységben?', result, b,
-      equality + ' ' + fmt(y) + ' × ' + count + ' = ' + measure(result, b) + '.', [y, y / count, x * count]);
-  },
-  difference({x, a, b, y, equality, numeric}) {
-    const part = pick(y > 5 ? [1, 2, 5] : [1]) * stepFor(y);
-    const result = neat(y - part);
-    return numeric('Melyik érték hiányzik? ' + measure(x, a) + ' − ' + measure(part, b) + ' = … ' + b, result, b,
-      equality + ' ' + fmt(y) + ' − ' + fmt(part) + ' = ' + measure(result, b) + '.', [y + part, part, y]);
   }
 };
 
 const byLevel = [
-  ['direct', 'reverse', 'unit', 'compare'],
-  ['direct', 'reverse', 'unit', 'compare', 'mixed', 'difference', 'missingPart'],
-  ['compare', 'missingPart', 'missingUnit', 'difference', 'context', 'scenario'],
-  ['recover', 'remaining', 'completePortions']
+  ['compare', 'mixed', 'basicTarget'],
+  ['missingUnit', 'scenario', 'balancedEquation', 'equalGroups'],
+  ['remaining', 'recover', 'completePortions'],
+  ['recover', 'remaining', 'completePortions', 'minimumStock']
 ];
 const angleByLevel = [
-  ['angleType', 'angleType', 'rightAngle', 'straightAngle'],
-  ['angleType', 'rightAngle', 'straightAngle', 'triangle'],
-  ['angleType', 'straightAngle', 'triangle'],
+  ['rightAngle', 'straightAngle', 'angleToRight'],
+  ['triangle', 'angleToRight', 'flagExterior'],
+  ['flagExterior', 'fanMiddle'],
   ['angleExterior', 'angleParts']
 ];
 
 function question(topic, level, family) {
-  if (level === 4) return {topic, family, ...proQuestion(topic, family)};
+  if (level >= 3) return {topic, family, ...multiStepQuestion(topic, level, family)};
+  if (family === 'angleToRight') return {topic, family, ...angleToRight()};
+  if (family === 'flagExterior') return {topic, family, ...challengeAngle(family)};
   if (topic === 'angle') return {topic, family, ...angleQuestion(family, level)};
+  if (family === 'balancedEquation' || family === 'equalGroups') {
+    return {topic, family, ...intermediateQuestion(topic, family)};
+  }
   const pair = unitPair(topic, level);
-  if (['compare', 'mixed', 'context', 'difference', 'missingPart'].includes(family)) pair.sort((a, b) => b[1] - a[1]);
+  if (['compare', 'mixed', 'basicTarget'].includes(family)) pair.sort((a, b) => b[1] - a[1]);
   const [[a, source], [b, target]] = pair;
   const ratio = source / target;
   const factor = neat(Math.max(source, target) / Math.min(source, target));
-  const larger = factor === 10000 && family === 'context' ? pick([1, 1.5])
-    : factor === 10000 ? integer(2, 8) : integer(2, 12) / (level === 1 || family === 'difference' ? 1 : pick([1, 2]));
+  const larger = factor === 10000 ? integer(2, 8) : integer(2, 12) / (level === 1 ? 1 : pick([1, 2]));
   const smaller = neat(larger * factor);
   const [x, y] = ratio >= 1 ? [larger, smaller] : [smaller, larger];
   const equality = measure(x, a) + ' = ' + measure(y, b) + '.';
-  return {topic, family, ...families[family]({topic, x, a, b, y, ratio, equality, level,
-    numeric: level === 3 ? closeNumeric : numeric, units: topics[topic][1]})};
+  return {topic, family, ...families[family]({topic, x, a, b, y, equality,
+    numeric, units: topics[topic][1]})};
+}
+
+function exclusionQuestion(topic, level) {
+  const available = (topic === 'angle' ? angleByLevel : byLevel)[level - 1];
+  const statements = [];
+  const prompts = new Set();
+  for (const family of shuffled([...new Set(available), ...available]).slice(0, 4)) {
+    let item;
+    do {
+      item = question(topic, level, family);
+    } while (prompts.has(item.prompt));
+    prompts.add(item.prompt);
+    statements.push(item);
+  }
+  const incorrect = pick(statements);
+  const wrongAnswer = pick(incorrect.choices.filter(value => value !== incorrect.answer));
+  const statement = (item, value) => item.prompt + ' Javasolt válasz: ' + value + '.';
+  return {
+    topic, family: 'exclude',
+    prompt: 'Melyik javasolt válasz hibás?',
+    answer: statement(incorrect, wrongAnswer),
+    explanation: 'A(z) ' + wrongAnswer + ' hibás. A helyes érték: ' + incorrect.answer + '. ' + incorrect.explanation,
+    choices: shuffled(statements.map(item => statement(item, item === incorrect ? wrongAnswer : item.answer)))
+  };
 }
 
 export function makeSet(selected, level, count) {
@@ -339,6 +441,10 @@ export function makeSet(selected, level, count) {
   while (result.length < count) {
     if (!topicQueue.length) topicQueue = shuffled(selected);
     const topic = topicQueue.pop();
+    if (result.length % 4 === 2) {
+      result.push(exclusionQuestion(topic, level));
+      continue;
+    }
     let queue = familyQueues.get(topic);
     if (!queue?.length) {
       queue = shuffled((topic === 'angle' ? angleByLevel : byLevel)[level - 1]);
